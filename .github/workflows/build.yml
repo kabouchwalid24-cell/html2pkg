@@ -1,0 +1,35 @@
+name: build
+on:
+  push:
+    paths: [game.html]
+permissions:
+  contents: write
+jobs:
+  pkg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        continue-on-error: true
+        with:
+          dotnet-version: 3.1.x
+      - env:
+          T: ${{ github.event.head_commit.message }}
+          GH_TOKEN: ${{ github.token }}
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+        run: |
+          echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu focal-security main' | sudo tee /etc/apt/sources.list.d/focal.list
+          sudo apt-get update
+          sudo apt-get install -y clang lld libssl1.1
+          gh release download v0.5.4 -R OpenOrbis/OpenOrbis-PS4-Toolchain -p 'toolchain-llvm-18*'
+          mkdir tc && tar -xzf toolchain-llvm-18*.tar.gz -C tc
+          export OO_PS4_TOOLCHAIN=$(dirname "$(find "$PWD/tc" -name link.x | head -1)")
+          git clone --depth 1 https://github.com/bigbigrat18/eaglercraft-ps4
+          cp game.html eaglercraft-ps4/assets/eaglercraft.html
+          cd eaglercraft-ps4
+          N=$(printf %05d $(( $(printf %s "$T" | cksum | cut -d' ' -f1) % 100000 )))
+          make -B TITLE="$T" TITLE_ID=BREW$N CONTENT_ID=IV0000-BREW${N}_00-HTMLGAME00000000 || make -B
+          cp *.pkg ../game.pkg
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create pkg-${{ github.sha }} game.pkg --notes ""
